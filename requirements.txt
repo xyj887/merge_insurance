@@ -3,7 +3,8 @@
 pandas>=2.0
 openpyxl>=3.0
 flask>=3.0
-pywebview>=5.0
+# 不引入 pywebview：它在 Windows 依赖 pythonnet(.NET)，PyInstaller 打包后易出
+# "Failed to resolve Python.Runtime.Loader.Initialize" 兼容性问题，改用系统浏览器打开
 
 # 打包工具（仅打包机需要，使用者电脑不需要）
 pyinstaller>=6.3

@@ -25,7 +25,6 @@ echo [3/3] 正在打包，需要 2-5 分钟，请勿关闭窗口...
 python -m PyInstaller --noconfirm --onedir --windowed --clean ^
   --name "投保数据汇总工具" ^
   --add-data "templates;templates" ^
-  --collect-all webview ^
   --exclude-module matplotlib ^
   --exclude-module scipy ^
   --exclude-module PyQt5 ^

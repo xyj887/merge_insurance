@@ -144,6 +144,9 @@
 
   <div class="footer">
     汇总前自动识别三种文件格式的列名 · 输出结果位于下载目录
+    <div style="margin-top: 12px;">
+      <button id="quitBtn" style="background:none;border:1px solid #d5dde9;border-radius:6px;padding:6px 18px;font-size:12px;color:#8592a8;cursor:pointer;font-family:inherit;">退出程序</button>
+    </div>
   </div>
 </div>
 
@@ -240,6 +243,14 @@
   // 下载
   downloadBtn.addEventListener('click', () => {
     if (downloadUrl) window.location.href = downloadUrl;
+  });
+
+  // 退出程序：结束后台服务（关闭浏览器页面后进程仍在，需用此按钮退出）
+  document.getElementById('quitBtn').addEventListener('click', async () => {
+    if (!confirm('确定退出程序吗？后台服务将关闭，需重新双击程序才能使用。')) return;
+    try { await fetch('/api/quit', { method: 'POST' }); } catch (e) { /* 退出瞬间请求可能中断，忽略 */ }
+    document.body.innerHTML =
+      '<div style="text-align:center;margin-top:20vh;color:#8592a8;font-size:15px;">程序已退出，可以关闭此页面</div>';
   });
 
   function show(el) { el.classList.add('show'); }

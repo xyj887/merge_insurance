@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
 """
-投保数据汇总工具 - 桌面版（本地 Web 服务 + 原生窗口）
+投保数据汇总工具 - 桌面版（本地 Web 服务 + 浏览器界面）
 
 启动方式：
   python3 insurance_web.py
 
 技术模型：
   1. 启动 Flask 服务，只监听 127.0.0.1（外部机器访问不到，数据不出本机）
-  2. 用 pywebview 开一个原生窗口加载该地址（无浏览器地址栏/标签页）
+  2. 自动打开系统默认浏览器加载该地址
   3. 页面上传 Excel → 后端汇总 → 浏览器下载结果
+  4. 处理完成后点页面上的「退出程序」按钮结束后台服务
 
-后续若要做成内网服务，去掉 webview 部分，把 Flask 应用部署到内网服务器即可，
-前端页面无需改动。
+不使用 pywebview 原生窗口：它依赖 pythonnet(.NET)，PyInstaller 打包后兼容性差。
+后续若要做成内网服务，把 Flask 应用部署到内网服务器即可，前端页面无需改动。
 """
 
 import os
@@ -159,24 +160,33 @@ def main():
 
     url = f"http://127.0.0.1:{port}"
 
-    try:
-        import webview
-        window = webview.create_window(
-            APP_TITLE, url=url, width=1000, height=720,
-            resizable=True, min_size=(800, 600),
-        )
-        webview.start()
-    except ImportError:
-        # 未装 pywebview 时退化为打开系统默认浏览器
-        print(f"未安装 pywebview，已改用系统默认浏览器打开：{url}")
-        import webbrowser
-        webbrowser.open(url)
-        print("按 Ctrl+C 退出")
+    # 打包环境(exe)强制用系统浏览器：
+    # pywebview 在 Windows 上依赖 pythonnet(.NET 绑定)，经 PyInstaller 打包后
+    # 会触发 "Failed to resolve Python.Runtime.Loader.Initialize" 等兼容性问题，
+    # 且受同事电脑 .NET 环境影响。浏览器方案零依赖、最稳。
+    frozen = getattr(sys, "frozen", False)
+
+    if not frozen:
         try:
-            while True:
-                time.sleep(1)
-        except KeyboardInterrupt:
+            import webview  # 仅开发环境尝试原生窗口
+            webview.create_window(
+                APP_TITLE, url=url, width=1000, height=720,
+                resizable=True, min_size=(800, 600),
+            )
+            webview.start()
+            return
+        except ImportError:
             pass
+
+    import webbrowser
+    webbrowser.open(url)
+    print(f"已在系统默认浏览器打开：{url}")
+    print("处理完成后请点击页面上的「退出程序」按钮结束后台服务。")
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

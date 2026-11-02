@@ -33,7 +33,6 @@ jobs:
           python -m PyInstaller --noconfirm --onedir --windowed --clean `
             --name "投保数据汇总工具" `
             --add-data "templates;templates" `
-            --collect-all webview `
             --exclude-module matplotlib `
             --exclude-module scipy `
             --exclude-module PyQt5 `
