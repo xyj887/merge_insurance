@@ -45,21 +45,23 @@ jobs:
       - name: 压缩为 ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path "dist\投保数据汇总工具\*" -DestinationPath "投保数据汇总工具-windows.zip"
-          Get-Item "投保数据汇总工具-windows.zip" | Select-Object Name, @{n='大小MB';e={[math]::Round($_.Length/1MB,1)}}
+          # ZIP 外层用英文名：CI 环境对中文文件名处理不稳定，会导致 Release 附件名丢失中文
+          # 包内 exe 仍为中文名"投保数据汇总工具.exe"，同事解压后看到的是中文
+          Compress-Archive -Path "dist\投保数据汇总工具\*" -DestinationPath "InsuranceMergeTool-windows.zip"
+          Get-Item "InsuranceMergeTool-windows.zip" | Select-Object Name, @{n='大小MB';e={[math]::Round($_.Length/1MB,1)}}
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: 投保数据汇总工具-windows
-          path: 投保数据汇总工具-windows.zip
+          name: InsuranceMergeTool-windows
+          path: InsuranceMergeTool-windows.zip
           retention-days: 30
 
       - name: 发布到 Release（仅打 tag 时）
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: 投保数据汇总工具-windows.zip
+          files: InsuranceMergeTool-windows.zip
           name: ${{ github.ref_name }}
           body: |
             Windows 版打包产物。
