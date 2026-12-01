@@ -55,9 +55,15 @@ app = Flask(
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 app.json.ensure_ascii = False  # 日志中文原样返回，不被转义成 \uXXXX
 
-# 上传/输出文件放在临时目录，关闭程序后可被系统回收
+# 上传/输出文件分目录存放，关闭程序后可被系统回收。
+# 两者必须隔离：下载接口按 "{token}_*.xlsx" 定位输出文件。若混在同一目录，
+# 中文文件名经 secure_filename 过滤后（如 "11月数据（麒麟系统）.xlsx" → "11.xlsx"）
+# 在 Windows NTFS 的名称排序中恒排在含中文的输出文件之前，导致下载到原始输入文件。
 WORK_DIR = Path(tempfile.gettempdir()) / "insurance_tool"
-WORK_DIR.mkdir(parents=True, exist_ok=True)
+INPUT_DIR = WORK_DIR / "input"
+OUTPUT_DIR = WORK_DIR / "output"
+for _d in (WORK_DIR, INPUT_DIR, OUTPUT_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
 
 
 def log_path():
@@ -117,10 +123,12 @@ def api_process():
     if suffix not in (".xlsx", ".xls"):
         return jsonify({"ok": False, "error": f"不支持的文件类型：{suffix}，请上传 xlsx 或 xls"}), 400
 
-    # 用 uuid 前缀避免多用户/多次上传重名冲突
+    # 用 uuid 前缀避免多用户/多次上传重名冲突。
+    # 注意: secure_filename 会把中文文件名过滤成近似空名（"11月数据（麒麟系统）.xlsx"→"11.xlsx"），
+    # 这只影响内部存储名；输出文件名仍用用户上传时的原始文件名。
     token = uuid.uuid4().hex[:8]
     safe_name = secure_filename(file.filename) or f"input{suffix}"
-    src_path = WORK_DIR / f"{token}_{safe_name}"
+    src_path = INPUT_DIR / f"{token}_{safe_name}"
     file.save(str(src_path))
 
     try:
@@ -131,8 +139,9 @@ def api_process():
             return jsonify({"ok": False, "error": "汇总结果为空，请检查文件内容是否正确"}), 400
 
         out_name = f"{Path(file.filename).stem}_汇总.xlsx"
-        out_path = WORK_DIR / f"{token}_{out_name}"
+        out_path = OUTPUT_DIR / f"{token}_{out_name}"
         write_excel(result_df, str(out_path))
+        _log(f"处理完成: token={token} 输入={file.filename} 输出={out_name} 汇总行数={len(result_df)}")
 
         return jsonify({
             "ok": True,
@@ -151,18 +160,24 @@ def api_process():
 
 @app.route("/download")
 def download():
-    """下载处理结果。只用 token 定位，文件名从磁盘读取，规避中文 URL 传参问题。"""
+    """下载处理结果。只在输出目录定位，绝不返回用户上传的原始文件。"""
     token = request.args.get("token", "").strip()
     # token 只允许十六进制字符，防止路径穿越
     if not token or not all(c in "0123456789abcdef" for c in token):
         return "无效的请求", 400
 
-    matches = [p for p in WORK_DIR.glob(f"{token}_*.xlsx")]
+    # 输入文件存放在 INPUT_DIR，这里只查 OUTPUT_DIR，天然隔离
+    matches = sorted(
+        OUTPUT_DIR.glob(f"{token}_*.xlsx"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
     if not matches:
         return "文件不存在或已过期，请重新处理", 404
 
     path = matches[0]
     original_name = path.name[len(token) + 1:]  # 去掉 "{token}_" 前缀还原文件名
+    _log(f"下载: token={token} 文件={original_name} 大小={path.stat().st_size}B")
     return send_file(str(path), as_attachment=True, download_name=original_name)
 
 
